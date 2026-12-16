@@ -14,17 +14,17 @@ each with encrypt and decrypt), so one harness benchmarks all of them.
 
 ## Results
 
-Every run of the **Benchmark** workflow publishes a full report on its run page
-(Actions → Benchmark → latest run → Summary) and as the `RESULTS` artifact:
-
-- one table per runner (Ubuntu 24.04, Ubuntu 26.04 and Windows, all x86_64) with MB/s for
-  every mode, operation and payload size
-- speed ratios: each kuricrypt version against tgcrypto, and kuricrypt 0.1.2 against 0.1.1
-- a summary of geometric-mean speed ratios per runner and payload size
+The **Benchmark** workflow writes the results below after every successful run on
+`main`, on Ubuntu 24.04, Ubuntu 26.04 and Windows (all x86_64). The same report is on
+each run's page (Actions → Benchmark → Summary) and in its `RESULTS` artifact.
 
 GitHub-hosted runners are shared virtual machines and their CPU model can change
 between runs; the CPU used is printed with each table. Compare libraries within one
 run, not numbers across runs.
+
+<!-- results:start -->
+No results yet: they appear here when the first run of the Benchmark workflow finishes.
+<!-- results:end -->
 
 ## What is measured
 
@@ -46,6 +46,7 @@ run, not numbers across runs.
 
 **On GitHub:** Actions → Benchmark → Run workflow (you can change the number of
 rounds). It also runs on every push to `main` that changes more than Markdown files.
+Every successful run on `main` commits its results to this README.
 
 **Locally** (needs only Python 3.10+; no other packages):
 
@@ -77,6 +78,6 @@ that version.
 | `contenders.json` | libraries and versions to compare |
 | `bench/run.py` | installs each library in its own virtualenv, runs the rounds, checks correctness, and writes results |
 | `bench/worker.py` | benchmarks one library in one process |
-| `bench/report.py` | combines the results of all runners into one report |
+| `bench/report.py` | combines the results of all runners into one report and writes it into the README |
 | `bench/tables.py` | markdown tables |
 | `.github/workflows/benchmark.yml` | runs it on Ubuntu 24.04, Ubuntu 26.04 and Windows |

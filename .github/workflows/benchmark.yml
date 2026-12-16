@@ -58,10 +58,12 @@ jobs:
     needs: bench
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # to commit the results to README.md
     steps:
       - uses: actions/checkout@v7
         with:
-          persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/setup-python@v7
         with:
@@ -73,7 +75,7 @@ jobs:
           path: results
 
       - name: Build report
-        run: python bench/report.py results --out RESULTS.md
+        run: python bench/report.py results --out RESULTS.md --readme README.md
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -81,3 +83,22 @@ jobs:
           name: RESULTS
           path: RESULTS.md
           if-no-files-found: ignore
+
+      # Only complete, successful runs on main update the README. A push made
+      # with GITHUB_TOKEN does not start another workflow run, so this cannot loop.
+      - name: Commit results to README
+        if: needs.bench.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          if git diff --cached --quiet; then
+            echo "README.md unchanged"
+            exit 0
+          fi
+          git commit -m "Update benchmark results in README"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1
