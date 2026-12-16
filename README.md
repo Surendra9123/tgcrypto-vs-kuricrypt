@@ -17,7 +17,7 @@ each with encrypt and decrypt), so one harness benchmarks all of them.
 Every run of the **Benchmark** workflow publishes a full report on its run page
 (Actions → Benchmark → latest run → Summary) and as the `RESULTS` artifact:
 
-- one table per runner (Linux x86_64, macOS Apple Silicon, Windows x64) with MB/s for
+- one table per runner (Ubuntu 24.04, Ubuntu 26.04 and Windows, all x86_64) with MB/s for
   every mode, operation and payload size
 - speed ratios: each kuricrypt version against tgcrypto, and kuricrypt 0.1.2 against 0.1.1
 - a summary of geometric-mean speed ratios per runner and payload size
@@ -79,4 +79,4 @@ that version.
 | `bench/worker.py` | benchmarks one library in one process |
 | `bench/report.py` | combines the results of all runners into one report |
 | `bench/tables.py` | markdown tables |
-| `.github/workflows/benchmark.yml` | runs it on Linux, macOS and Windows |
+| `.github/workflows/benchmark.yml` | runs it on Ubuntu 24.04, Ubuntu 26.04 and Windows |

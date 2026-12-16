@@ -27,8 +27,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Linux x86_64, macOS Apple Silicon (arm64), Windows x64.
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # All x86_64: Ubuntu 24.04, Ubuntu 26.04 and Windows.
+        os: [ubuntu-24.04, ubuntu-26.04, windows-latest]
     steps:
       - uses: actions/checkout@v7
         with:
