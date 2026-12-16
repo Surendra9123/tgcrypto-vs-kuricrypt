@@ -1,0 +1,83 @@
+name: Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Interleaved rounds per runner (the median is reported)
+        default: "5"
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  pull_request:
+    paths-ignore: ["**.md"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux x86_64, macOS Apple Silicon (arm64), Windows x64.
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # 3.11: tgcrypto 1.2.5 and both kuricrypt versions publish wheels for it
+      # on all three runners, so nothing is compiled on the runner.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Benchmark
+        shell: bash
+        env:
+          ROUNDS: ${{ inputs.rounds || '5' }}
+          LABEL: ${{ matrix.os }}
+        run: python bench/run.py --rounds "$ROUNDS" --label "$LABEL" --out "results/$LABEL"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: results-${{ matrix.os }}
+          path: results/${{ matrix.os }}
+          if-no-files-found: ignore
+
+  report:
+    needs: bench
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: results-*
+          path: results
+
+      - name: Build report
+        run: python bench/report.py results --out RESULTS.md
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: RESULTS
+          path: RESULTS.md
+          if-no-files-found: ignore

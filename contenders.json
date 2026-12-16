@@ -1,0 +1,5 @@
+[
+  {"name": "tgcrypto 1.2.5",  "short": "tg 1.2.5",   "module": "tgcrypto",  "pip": "tgcrypto==1.2.5"},
+  {"name": "kuricrypt 0.1.1", "short": "kuri 0.1.1", "module": "kuricrypt", "pip": "kuricrypt==0.1.1"},
+  {"name": "kuricrypt 0.1.2", "short": "kuri 0.1.2", "module": "kuricrypt", "pip": "kuricrypt==0.1.2"}
+]
