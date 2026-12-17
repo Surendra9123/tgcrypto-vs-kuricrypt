@@ -4,9 +4,9 @@ How fast are the AES-256 libraries that Python Telegram clients use? Two tests, 
 GitHub Actions (Ubuntu 24.04, Ubuntu 26.04 and Windows, all x86_64):
 
 - **Encryption speed:** the libraries called directly, for every mode Telegram uses.
-- **Kurigram upload and download:** real file transfers through Kurigram to a fake Telegram
-  server on the same machine, with every combination of library on the client and on the
-  server.
+- **Kurigram upload and download:** 4000 MiB file transfers through Kurigram to a fake
+  Telegram server on the same machine, with every combination of library on the client and
+  on the server, and again over three simulated networks with real-world delay and bandwidth.
 
 Libraries: [tgcrypto](https://pypi.org/project/TgCrypto/) 1.2.5 (C, used by Pyrogram),
 [kuricrypt](https://pypi.org/project/kuricrypt/) 0.1.1 and 0.1.2 (Rust, used by Kurigram).
@@ -267,32 +267,59 @@ Correctness: ✅ every upload and download, timed or not, arrived byte-identical
 ### Kurigram upload and download
 
 - **What runs:** [Kurigram](https://pypi.org/project/kurigram/) 2.2.28 uploads with
-  `save_file()` and downloads with `get_file()`, 100 MiB per transfer, with the data in
-  memory so the disk plays no part.
+  `save_file()` and downloads with `get_file()`, **4000 MiB per transfer**, the largest file
+  Kurigram accepts. One long transfer shows the speed a session keeps up, not a short burst:
+  the report gives the average speed over the whole transfer, and the speed in each fifth
+  of it.
+- **Premium flag:** Kurigram refuses uploads over 2000 MiB unless the account is Premium.
+  The client does not log in, so it sets that flag itself (`client.me`); nothing else uses it.
+- **Test data:** the file is made of 64 random blocks repeated in a fixed order
+  ([`e2e/pattern.py`](e2e/pattern.py)), 512 KiB blocks for uploads and 1 MiB for downloads,
+  Kurigram's own part sizes. Both sides build the same blocks from a seed, so a 4000 MiB
+  transfer needs neither a file on disk nor 4000 MiB of memory, and every byte can still be
+  checked as it arrives.
 - **The fake server** ([`e2e/fake_server.py`](e2e/fake_server.py)) speaks just enough
   MTProto 2.0 for that, with real encryption and integrity checks in both directions. It
   uses Kurigram's own TL classes, so it speaks exactly the layer of the installed Kurigram.
   It runs on 127.0.0.1 only, and the client refuses any other address, so nothing ever
   reaches Telegram. There is no login: client and server share a made-up auth key.
-- **Every pair:** each of the 3 libraries on the client against each of the 3 on the
-  server, 9 pairs, plus one pair without encryption on either side. That pair shows
-  Kurigram's own speed limit: how fast it would be if encryption were free.
-- **Both connection types:** normal (`TCPAbridged`, AES-256-IGE on every message) and
-  obfuscated (`TCPAbridgedO`, which adds AES-256-CTR over every byte).
+- **No network limits** (Ubuntu 24.04, Ubuntu 26.04 and Windows): each of the 3 libraries
+  on the client against each of the 3 on the server, 9 pairs, plus one pair without
+  encryption on either side, which shows Kurigram's own speed limit: how fast it would be
+  if encryption were free. Both connection types: normal (`TCPAbridged`, AES-256-IGE on
+  every message) and obfuscated (`TCPAbridgedO`, which adds AES-256-CTR over every byte).
+  2 rounds; the report gives the average.
+- **Realistic networks** (Ubuntu 24.04, as it needs Linux's `netem`): the loopback interface
+  gets a round-trip delay, a bandwidth cap and the internet's usual MTU of 1500 bytes. A
+  ping checks the delay before the transfers start, and everything is reset at the end.
+
+  | Profile | Round trip | Bandwidth | Like |
+  |---|---:|---:|---|
+  | Near data centre | 20 ms | 1 Gbit/s | a server in the same region as the Telegram data centre |
+  | Home broadband | 50 ms | 200 Mbit/s | a good home connection |
+  | Far data centre | 200 ms | 1 Gbit/s | a server on another continent |
+
+  Each client library runs against the kuricrypt 0.1.2 server on the normal connection,
+  plus the pair without encryption, one transfer each way. Packet loss and jitter are left
+  out on purpose: Kurigram sends everything over one TCP connection, and random loss makes
+  its speed swing from run to run far more than the libraries differ, while netem's jitter
+  reorders packets, which real links rarely do.
 - **Method:** each library gets its own virtualenv with Kurigram and that library only, and
-  no uvloop, so every pair runs on the same event loop. Each runner does 5 rounds; each
-  round starts one fake server per library and runs every pair in a fresh client process,
-  in a rotating order. The report gives the median over the rounds, plus the CPU time
-  that client and server used per MB.
-- **Correctness:** before timing, a small and a big upload are downloaded back and
-  compared. Every timed upload is checked against the server's SHA-256 of what it
-  received, and every timed download against the expected bytes. Any mismatch, or any
-  retry, reconnect or error in Kurigram's log, fails the run.
-- **How to read it:** everything runs on one machine with no real network. The numbers
-  show how fast Kurigram can go with each library, and how much CPU each one costs; on
-  real Telegram, the network and Telegram's servers usually limit the speed first. The
-  fake server is Python, slower than Telegram's servers, so the summary shows each
-  client library against the fastest server library of the run.
+  no uvloop, so every pair runs on the same event loop. Each round starts one fake server
+  per server library and runs every pair in a fresh client process, in a rotating order.
+  The report also gives the CPU time that client and server used per MB.
+- **Correctness:** before timing, a 1 MiB and a 12 MiB file of random bytes are uploaded,
+  downloaded back and compared. In the timed transfers the server compares every upload
+  part with the expected block and then confirms it received every part, and the client
+  compares every download chunk. Any mismatch, or any retry, reconnect or error in
+  Kurigram's log, fails the run.
+- **How to read it:** without network limits, the numbers show how fast Kurigram can go
+  with each library and how much CPU each one costs. The fake server is Python, slower than
+  Telegram's servers, so the summary shows each client library against the fastest server
+  library of the run. On a slow network the network is the limit, and so is Kurigram
+  itself: it keeps at most 4 upload parts of 512 KiB and 8 download chunks of 1 MiB in
+  flight, which caps the speed when the round trip is long. There the libraries reach about
+  the same speed, and the difference shows as client CPU time instead.
 
 ## Run it
 
@@ -303,9 +330,15 @@ successful run on `main` commits its results to this README.
 **Locally** (Python 3.10+; nothing else to install, the scripts create their virtualenvs):
 
 ```bash
-python bench/run.py      # encryption speed: writes results/local/results.{json,md}
-python e2e/run.py        # Kurigram upload/download: writes results-e2e/local/results.{json,md}
+python bench/run.py                        # encryption speed: writes results/local/
+python e2e/run.py --size 100MiB            # Kurigram, no network limits: writes results-e2e/local/
+python e2e/run.py --profile home --size 1GiB   # Kurigram over a simulated home connection (Linux, sudo)
 ```
+
+`e2e/run.py` defaults to 4000 MiB per transfer, as on GitHub; with every pair, both
+connection types and 2 rounds that moves about 335 GB and takes around an hour, so pass
+a smaller `--size` for a quick look. The network profiles change the loopback interface with
+`sudo tc` and `sudo ip link` and undo it when they end.
 
 On Python versions that tgcrypto 1.2.5 has no wheel for (3.12 and later), add
 `--allow-source-builds` so pip can compile it; you need a C compiler for that.
@@ -331,8 +364,9 @@ follows another version of the same module is also compared with that version.
 | `bench/worker.py` | encryption speed: benchmarks one library in one process |
 | `bench/report.py`, `bench/tables.py` | encryption speed: combines all runners and writes the README sections |
 | `e2e/fake_server.py` | fake Telegram server for upload and download |
+| `e2e/pattern.py` | test data both sides can build and check piece by piece |
 | `e2e/client.py` | Kurigram client: correctness checks and timed transfers |
-| `e2e/run.py` | Kurigram test: virtualenvs, fake servers, every pair, rounds, results |
+| `e2e/run.py` | Kurigram test: virtualenvs, network profiles, fake servers, pairs, rounds, results |
 | `e2e/report.py`, `e2e/tables.py` | Kurigram test: combines all runners and writes the README sections |
 | `.github/workflows/benchmark.yml` | runs the encryption speed test |
 | `.github/workflows/e2e.yml` | runs the Kurigram upload and download test |

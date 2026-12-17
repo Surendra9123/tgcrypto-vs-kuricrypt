@@ -6,7 +6,7 @@ share a made-up key given on the command line, so no login and no Telegram accou
 involved. Messages are read and written with Kurigram's own TL classes, so the server
 speaks exactly the layer of the installed Kurigram.
 
-    python -I fake_server.py --crypto MODULE|null --auth-key HEX [--blob-size N] [--blob-seed N]
+    python -I fake_server.py --crypto MODULE|null --auth-key HEX [--seed N]
 
 MODULE is the AES library the server itself uses (tgcrypto or kuricrypt); `null` swaps
 every cipher for a copy, to measure everything but the encryption.
@@ -15,7 +15,9 @@ Prints "READY <mtproto port> <control port>" once it is listening. The control p
 takes one command per line and answers one line:
 
     cpu          CPU seconds this process has used so far
-    digest ID    "<sha256> <size>" of uploaded file ID, its parts joined in order
+    check ID N   "ok" if upload ID was the N-byte pattern file, every part present and
+                 byte-identical (see pattern.py); otherwise what is wrong
+    digest ID    "<sha256> <size>" of uploaded random file ID, its parts joined in order
     stats        JSON: connections, requests by type, errors
     quit         stop the server
 
@@ -24,6 +26,12 @@ stream); ping, ping_delay_disconnect, msgs_ack, msg_container, invokeWithLayer,
 initConnection, invokeWithoutUpdates, help.getConfig, get_future_salts,
 upload.saveFilePart, upload.saveBigFilePart and upload.getFile. Anything else is
 answered with an RPC error and counted as an error.
+
+Uploads of the pattern file (pattern.py) are compared part by part as they arrive and
+only their part numbers are kept, so a 4 GB upload costs no memory. Any other upload
+(the random files of the correctness checks) is stored and can be downloaded back.
+A download of location id N serves the N-byte pattern file, unless N is the id of a
+stored upload.
 """
 
 import argparse
@@ -42,6 +50,9 @@ from collections import Counter, OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # for pattern.py under -I
+
+import pattern
 from pyrogram import raw
 from pyrogram.raw.core import FutureSalt, FutureSalts, MsgContainer, TLObject
 
@@ -135,14 +146,16 @@ def build_config(port):
 
 
 class Server:
-    def __init__(self, crypto, auth_key, blob):
+    def __init__(self, crypto, auth_key, seed):
         self.crypto = crypto
         self.auth_key = auth_key
         self.auth_key_id = hashlib.sha1(auth_key).digest()[-8:]
-        self.blob = memoryview(blob)
+        self.upload_pool = pattern.upload_pool(seed)
+        self.download_pool = pattern.download_pool(seed)
         self.salt = os.urandom(8)
         self.config = b""
-        self.uploads = OrderedDict()  # file_id -> {part number: bytes}, the last few uploads
+        self.uploads = OrderedDict()  # file_id -> {part number: bytes}, the last few random uploads
+        self.pattern_uploads = OrderedDict()  # file_id -> [set of part numbers, bytes received]
         self.last_msg_id = 0
         self.connections = 0
         self.requests = Counter()
@@ -192,6 +205,30 @@ class Server:
         key, iv = self.kdf(msg_key, 8)
         return b"".join([self.auth_key_id, msg_key, self.crypto.ige_encrypt(data + padding, key, iv)])
 
+    def receive_part(self, file_id, part, data):
+        expected = self.upload_pool[part % pattern.POOL]
+        if data == expected or (len(data) < pattern.PART and data == expected[:len(data)]):
+            seen = self.pattern_uploads.get(file_id)
+            if seen is None:
+                seen = self.pattern_uploads[file_id] = [set(), 0]
+                while len(self.pattern_uploads) > 4:
+                    self.pattern_uploads.popitem(last=False)
+            seen[0].add(part)
+            seen[1] += len(data)
+        else:
+            self.store_part(file_id, part, data)
+
+    def check_pattern(self, file_id, size):
+        seen = self.pattern_uploads.get(file_id)
+        if seen is None:
+            return "no pattern parts received for this file"
+        parts = -(-size // pattern.PART)
+        if seen[0] != set(range(parts)):
+            return "%d of %d parts are pattern parts" % (len(seen[0] & set(range(parts))), parts)
+        if seen[1] != size:
+            return "received %d bytes, expected %d" % (seen[1], size)
+        return "ok"
+
     def store_part(self, file_id, part, data):
         parts = self.uploads.get(file_id)
         if parts is None:
@@ -217,6 +254,8 @@ class Server:
                 continue
             if cmd[0] == "cpu":
                 answer = repr(time.process_time())
+            elif cmd[0] == "check":
+                answer = self.check_pattern(int(cmd[1]), int(cmd[2]))
             elif cmd[0] == "digest":
                 data = await loop.run_in_executor(None, self.uploaded, int(cmd[1]))
                 answer = "missing" if data is None else "%s %d" % (hashlib.sha256(data).hexdigest(), len(data))
@@ -344,7 +383,7 @@ class Connection:
             requests["upload.saveBigFilePart" if big else "upload.saveFilePart"] += 1
             file_id, part = struct.unpack_from("<qi", body, 4)
             data = read_tl_bytes(body, 20 if big else 16)
-            self.server.store_part(file_id, part, data)
+            self.server.receive_part(file_id, part, data)
             await self.send(msg_id, [RPC_RESULT, struct.pack("<q", msg_id), BOOL_TRUE])
             return
 
@@ -375,16 +414,19 @@ class Connection:
     def get_file(self, query):
         """upload.File parts for a download.
 
-        The location id selects the data: an uploaded file's id serves that file back,
-        any other id N serves the first N bytes of the server's random blob.
+        The location id selects the data: an uploaded random file's id serves that file
+        back; any other id N serves the N-byte pattern file.
         """
-        file_id = query.location.id
+        file_id, offset, limit = query.location.id, query.offset, query.limit
         data = self.server.uploaded(file_id)
-        if data is None:
-            if not 0 < file_id <= len(self.server.blob):
-                raise ValueError("download of %d bytes, larger than the blob" % file_id)
-            data = self.server.blob[:file_id]
-        chunk = bytes(data[query.offset:query.offset + query.limit])
+        if data is not None:
+            chunk = data[offset:offset + limit]
+        elif file_id <= 0:
+            raise ValueError("download of a file of %d bytes" % file_id)
+        elif offset % pattern.CHUNK == 0 and limit == pattern.CHUNK:
+            chunk = pattern.expected(self.server.download_pool, pattern.CHUNK, offset // pattern.CHUNK, file_id)
+        else:
+            chunk = pattern.piece(self.server.download_pool, pattern.CHUNK, offset, limit, file_id)
         return [UPLOAD_FILE_HEAD, *tl_bytes(chunk)]
 
     async def send(self, req_msg_id, parts):
@@ -404,15 +446,13 @@ async def main():
     ap = argparse.ArgumentParser(description="Fake Telegram server for upload/download benchmarks.")
     ap.add_argument("--crypto", required=True, help="tgcrypto, kuricrypt or null")
     ap.add_argument("--auth-key", required=True, help="the shared 256-byte auth key, in hex")
-    ap.add_argument("--blob-size", type=int, default=100 * 1024 * 1024)
-    ap.add_argument("--blob-seed", type=int, default=1)
+    ap.add_argument("--seed", type=int, default=1, help="seed of the pattern file (pattern.py)")
     args = ap.parse_args()
 
     auth_key = bytes.fromhex(args.auth_key)
     if len(auth_key) != 256:
         ap.error("--auth-key must be 256 bytes")
-    blob = random.Random(args.blob_seed).randbytes(args.blob_size)
-    server = Server(Crypto(args.crypto), auth_key, blob)
+    server = Server(Crypto(args.crypto), auth_key, args.seed)
 
     mtproto = await asyncio.start_server(server.handle_connection, HOST, 0, limit=4 * 1024 * 1024)
     control = await asyncio.start_server(server.handle_control, HOST, 0)

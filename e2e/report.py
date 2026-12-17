@@ -27,23 +27,51 @@ def when(found):
     return "Run on %s%s." % (found[0]["date"], " ([workflow run](%s))" % url if url else "")
 
 
+def split(found):
+    return ([r for r in found if tables.is_local(r)], [r for r in found if not tables.is_local(r)])
+
+
 def build_summary(found):
-    s = found[0]["settings"]
+    local, net = split(found)
     base = found[0]["contenders"][0]
-    return "\n\n".join([
-        "**Kurigram upload and download**: %s through Kurigram %s to a fake Telegram server on the "
-        "same machine, in MB/s. Each client library runs against the server library that was "
-        "fastest in that run, so the client library decides the speed, as it does against "
-        "Telegram's real servers. In brackets: times faster than %s. %s"
-        % (tables.fmt_size(s["size"]), s["kurigram"], base["name"], when(found)),
-        tables.summary_table(found),
-    ])
+    parts = []
+    if local:
+        s = local[0]["settings"]
+        parts += [
+            "**Kurigram upload and download, no network limits**: average speed of one %s "
+            "transfer through Kurigram %s to a fake Telegram server on the same machine, in MB/s. "
+            "Each client library runs against the server library that was fastest in that run, so "
+            "the client library decides the speed, as it does against Telegram's real servers. In "
+            "brackets: times faster than %s."
+            % (tables.fmt_size(s["size"]), s["kurigram"], base["name"]),
+            tables.summary_table(local),
+        ]
+    if net:
+        s = net[0]["settings"]
+        parts += [
+            "**Kurigram over realistic networks**: the same %s transfers with a round-trip delay "
+            "and a bandwidth cap on the connection (%s, normal connection, %s server). Average "
+            "MB/s; client CPU is the client's CPU time in ms per MB moved, upload and download "
+            "averaged, lower is better."
+            % (tables.fmt_size(s["size"]), ", ".join(sorted({r["label"] for r in net})),
+               tables.servers(net[0])[0]["name"]),
+            tables.network_summary_table(net),
+        ]
+    parts.append(when(found))
+    return "\n\n".join(parts)
 
 
 def build_details(found, level):
+    local, net = split(found)
+    sub = level + "#"
     versions = ", ".join("%s (%s)" % (c["name"], c["version"]) for c in found[0]["contenders"])
-    parts = ["%s Libraries: %s." % (when(found), versions), tables.legend(found[0])]
-    parts += [tables.runner_section(res, level=level) for res in found]
+    parts = ["%s Libraries: %s." % (when(found), versions)]
+    if local:
+        parts += ["%s No network limits" % level, tables.legend(local[0])]
+        parts += [tables.runner_section(res, level=sub) for res in local]
+    if net:
+        parts += ["%s Realistic networks" % level, tables.network_legend(net[0])]
+        parts += [tables.runner_section(res, level=sub) for res in net]
     return "\n\n".join(parts)
 
 
@@ -76,7 +104,7 @@ def main():
     if not found:
         raise SystemExit("no results.json under %s" % args.results_dir)
     order = {"Linux": 0, "Darwin": 1, "Windows": 2}
-    found.sort(key=lambda r: (order.get(r["machine"]["os"], 9), r["label"]))
+    found.sort(key=lambda r: (tables.profile_key(r), order.get(r["machine"]["os"], 9), r["label"]))
 
     md = "\n\n".join([
         "# Kurigram upload and download results",
