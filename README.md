@@ -24,7 +24,16 @@ Libraries: [tgcrypto](https://pypi.org/project/TgCrypto/) 1.2.5 (C, used by Pyro
 <!-- bench-summary:end -->
 
 <!-- e2e-summary:start -->
-No results yet: they appear here when the Kurigram workflow finishes.
+**Kurigram upload and download**: 100 MiB through Kurigram 2.2.28 to a fake Telegram server on the same machine, in MB/s. Each client library runs against the server library that was fastest in that run, so the client library decides the speed, as it does against Telegram's real servers. In brackets: times faster than tgcrypto 1.2.5. Run on 2026-12-17 05:01 UTC ([workflow run](https://github.com/Surendra9123/tgcrypto-vs-kuricrypt/actions/runs/49979497160)).
+
+| Runner | Connection | Server | Upload: tg 1.2.5 | Upload: kuri 0.1.1 | Upload: kuri 0.1.2 | Download: tg 1.2.5 | Download: kuri 0.1.1 | Download: kuri 0.1.2 |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| ubuntu-24.04 | normal | kuri 0.1.2 | 124 | 288 (2.32×) | **293 (2.36×)** | 120 | 272 (2.27×) | **274 (2.29×)** |
+| ubuntu-24.04 | obfuscated | kuri 0.1.2 | 63.5 | 234 (3.68×) | **242 (3.82×)** | 60.9 | 235 (3.86×) | **244 (4.01×)** |
+| ubuntu-26.04 | normal | kuri 0.1.2 | 132 | **297 (2.24×)** | 296 (2.24×) | 129 | **291 (2.26×)** | 290 (2.25×) |
+| ubuntu-26.04 | obfuscated | kuri 0.1.2 | 68.0 | **247 (3.63×)** | 247 (3.62×) | 65.3 | 245 (3.74×) | **254 (3.89×)** |
+| windows-latest | normal | kuri 0.1.1 | 184 | 363 (1.98×) | **369 (2.01×)** | 163 | 308 (1.89×) | **310 (1.90×)** |
+| windows-latest | obfuscated | kuri 0.1.2 | 97.4 | 298 (3.06×) | **301 (3.09×)** | 85.8 | 271 (3.16×) | **280 (3.27×)** |
 <!-- e2e-summary:end -->
 
 All tables are written by the workflows after every successful run on `main`. GitHub-hosted
@@ -135,7 +144,108 @@ Correctness: ✅ every library passed the round-trip and CTR streaming checks an
 ### Kurigram upload and download
 
 <!-- e2e-details:start -->
-No results yet.
+Run on 2026-12-17 05:01 UTC ([workflow run](https://github.com/Surendra9123/tgcrypto-vs-kuricrypt/actions/runs/49979497160)). Libraries: tgcrypto 1.2.5 (1.2.5), kuricrypt 0.1.1 (0.1.1), kuricrypt 0.1.2 (0.1.2).
+
+Each timed transfer moves 100 MiB through Kurigram 2.2.28 (`save_file()` for upload, `get_file()` for download, data in memory) to a fake Telegram server on the same machine. Speed in MB/s (10⁶ bytes per second), higher is better; **bold** is the fastest client library for that server library. Each number is the median of 5 rounds; the pairs run in a rotating order, one fresh client process each.
+
+#### ubuntu-24.04: AMD EPYC 9V74 80-Core Processor (x86_64), Python 3.11.18
+
+**Normal connection (TCPAbridged: AES-256-IGE)**, MB/s
+
+| Client ↓ · server → | Upload: tg 1.2.5 | Upload: kuri 0.1.1 | Upload: kuri 0.1.2 | Download: tg 1.2.5 | Download: kuri 0.1.1 | Download: kuri 0.1.2 |
+|---|---:|---:|---:|---:|---:|---:|
+| tgcrypto 1.2.5 | 123 | 125 | 124 | 118 | 119 | 120 |
+| kuricrypt 0.1.1 | **130** | 283 | 288 | **123** | **275** | 272 |
+| kuricrypt 0.1.2 | 130 | **287** | **293** | 122 | 275 | **274** |
+
+No encryption on either side (reference for Kurigram's own speed limit): upload 475 MB/s, download 439 MB/s.
+
+**Obfuscated connection (TCPAbridgedO: AES-256-IGE plus AES-256-CTR on every byte)**, MB/s
+
+| Client ↓ · server → | Upload: tg 1.2.5 | Upload: kuri 0.1.1 | Upload: kuri 0.1.2 | Download: tg 1.2.5 | Download: kuri 0.1.1 | Download: kuri 0.1.2 |
+|---|---:|---:|---:|---:|---:|---:|
+| tgcrypto 1.2.5 | 60.3 | 63.7 | 63.5 | 60.2 | 60.6 | 60.9 |
+| kuricrypt 0.1.1 | 63.7 | 232 | 234 | **62.3** | 233 | 235 |
+| kuricrypt 0.1.2 | **63.9** | **235** | **242** | 62.0 | **234** | **244** |
+
+No encryption on either side (reference for Kurigram's own speed limit): upload 442 MB/s, download 408 MB/s.
+
+**CPU time in ms per MB**, normal connection (lower is better)
+
+| Library on both sides | Client: upload | Client: download | Server: upload | Server: download |
+|---|---:|---:|---:|---:|
+| tgcrypto 1.2.5 | 8.70 | 9.31 | 8.04 | 7.72 |
+| kuricrypt 0.1.1 | 4.07 | 4.52 | 3.45 | 3.05 |
+| kuricrypt 0.1.2 | 4.04 | 4.58 | 3.42 | 3.10 |
+| no encryption | 2.55 | 3.02 | 2.37 | 1.48 |
+
+Correctness: ✅ every upload and download, timed or not, arrived byte-identical.
+
+#### ubuntu-26.04: AMD EPYC 7763 64-Core Processor (x86_64), Python 3.11.18
+
+**Normal connection (TCPAbridged: AES-256-IGE)**, MB/s
+
+| Client ↓ · server → | Upload: tg 1.2.5 | Upload: kuri 0.1.1 | Upload: kuri 0.1.2 | Download: tg 1.2.5 | Download: kuri 0.1.1 | Download: kuri 0.1.2 |
+|---|---:|---:|---:|---:|---:|---:|
+| tgcrypto 1.2.5 | 125 | 131 | 132 | 125 | 129 | 129 |
+| kuricrypt 0.1.1 | **140** | **298** | **297** | **128** | 286 | **291** |
+| kuricrypt 0.1.2 | 139 | 290 | 296 | 124 | **287** | 290 |
+
+No encryption on either side (reference for Kurigram's own speed limit): upload 480 MB/s, download 414 MB/s.
+
+**Obfuscated connection (TCPAbridgedO: AES-256-IGE plus AES-256-CTR on every byte)**, MB/s
+
+| Client ↓ · server → | Upload: tg 1.2.5 | Upload: kuri 0.1.1 | Upload: kuri 0.1.2 | Download: tg 1.2.5 | Download: kuri 0.1.1 | Download: kuri 0.1.2 |
+|---|---:|---:|---:|---:|---:|---:|
+| tgcrypto 1.2.5 | 63.4 | 67.8 | 68.0 | 63.4 | 64.7 | 65.3 |
+| kuricrypt 0.1.1 | 68.1 | **241** | **247** | 65.4 | 243 | 245 |
+| kuricrypt 0.1.2 | **68.7** | 238 | 247 | **65.7** | **246** | **254** |
+
+No encryption on either side (reference for Kurigram's own speed limit): upload 417 MB/s, download 372 MB/s.
+
+**CPU time in ms per MB**, normal connection (lower is better)
+
+| Library on both sides | Client: upload | Client: download | Server: upload | Server: download |
+|---|---:|---:|---:|---:|
+| tgcrypto 1.2.5 | 8.67 | 9.18 | 7.75 | 7.42 |
+| kuricrypt 0.1.1 | 3.93 | 4.42 | 3.29 | 3.00 |
+| kuricrypt 0.1.2 | 3.97 | 4.39 | 3.32 | 2.97 |
+| no encryption | 2.54 | 3.13 | 2.30 | 1.50 |
+
+Correctness: ✅ every upload and download, timed or not, arrived byte-identical.
+
+#### windows-latest: AMD EPYC 9V45 96-Core Processor (AMD64), Python 3.11.9
+
+**Normal connection (TCPAbridged: AES-256-IGE)**, MB/s
+
+| Client ↓ · server → | Upload: tg 1.2.5 | Upload: kuri 0.1.1 | Upload: kuri 0.1.2 | Download: tg 1.2.5 | Download: kuri 0.1.1 | Download: kuri 0.1.2 |
+|---|---:|---:|---:|---:|---:|---:|
+| tgcrypto 1.2.5 | 175 | 184 | 185 | 155 | 163 | 162 |
+| kuricrypt 0.1.1 | **205** | 363 | **364** | 160 | 308 | **310** |
+| kuricrypt 0.1.2 | 205 | **369** | 360 | **161** | **310** | 291 |
+
+No encryption on either side (reference for Kurigram's own speed limit): upload 585 MB/s, download 416 MB/s.
+
+**Obfuscated connection (TCPAbridgedO: AES-256-IGE plus AES-256-CTR on every byte)**, MB/s
+
+| Client ↓ · server → | Upload: tg 1.2.5 | Upload: kuri 0.1.1 | Upload: kuri 0.1.2 | Download: tg 1.2.5 | Download: kuri 0.1.1 | Download: kuri 0.1.2 |
+|---|---:|---:|---:|---:|---:|---:|
+| tgcrypto 1.2.5 | 88.9 | 95.2 | 97.4 | 84.0 | 85.6 | 85.8 |
+| kuricrypt 0.1.1 | 100.0 | 293 | 298 | 85.0 | 252 | 271 |
+| kuricrypt 0.1.2 | **101** | **304** | **301** | **86.1** | **254** | **280** |
+
+No encryption on either side (reference for Kurigram's own speed limit): upload 488 MB/s, download 416 MB/s.
+
+**CPU time in ms per MB**, normal connection (lower is better)
+
+| Library on both sides | Client: upload | Client: download | Server: upload | Server: download |
+|---|---:|---:|---:|---:|
+| tgcrypto 1.2.5 | 6.11 | 7.30 | 5.36 | 6.26 |
+| kuricrypt 0.1.1 | 2.98 | 4.32 | 2.53 | 3.13 |
+| kuricrypt 0.1.2 | 2.98 | 4.02 | 2.68 | 2.98 |
+| no encryption | 2.09 | 2.98 | 1.49 | 1.79 |
+
+Correctness: ✅ every upload and download, timed or not, arrived byte-identical.
 <!-- e2e-details:end -->
 
 ## What is measured
