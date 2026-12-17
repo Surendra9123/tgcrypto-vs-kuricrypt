@@ -3,10 +3,10 @@
 
     python bench/report.py RESULTS_DIR [--out RESULTS.md] [--readme README.md]
 
-Finds every results.json under RESULTS_DIR, writes the report to --out, prints
-it, and appends it to the GitHub Actions job summary when run in Actions.
-With --readme, also puts the report in that file, between the lines
-<!-- results:start --> and <!-- results:end -->.
+Finds every results.json under RESULTS_DIR, writes the report to --out, prints it, and
+appends it to the GitHub Actions job summary when run in Actions. With --readme, also
+writes the summary and the details into that file, between the lines
+<!-- bench-summary:start/end --> and <!-- bench-details:start/end -->.
 Exits with status 1 if any runner saw the libraries disagree on ciphertext.
 """
 
@@ -17,9 +17,6 @@ import sys
 
 import tables
 
-START = "<!-- results:start -->"
-END = "<!-- results:end -->"
-
 
 def run_url():
     parts = [os.environ.get(k) for k in ("GITHUB_SERVER_URL", "GITHUB_REPOSITORY", "GITHUB_RUN_ID")]
@@ -28,15 +25,28 @@ def run_url():
     return None
 
 
-def build(found, level):
-    """Report body; `level` is the heading level of its sections."""
-    h = "#" * level
+def when(found):
     url = run_url()
+    return "Run on %s%s." % (found[0]["date"], " ([workflow run](%s))" % url if url else "")
+
+
+def build_summary(found):
+    return "\n\n".join([
+        "**Encryption speed** (the libraries called directly): how many times faster, as the "
+        "geometric mean over IGE, CTR and CBC, encrypt and decrypt, at 64 B, 1 KiB and 8 MiB. "
+        + when(found),
+        tables.compact_summary_table(found),
+    ])
+
+
+def build_details(found, level):
+    """Detailed report; `level` is the heading level of its sections."""
+    h = "#" * level
     versions = ", ".join("%s (%s %s)" % (c["name"], c["dist"], c["version"]) for c in found[0]["contenders"])
     parts = [
-        "Run on %s%s. Libraries: %s." % (found[0]["date"], " ([workflow run](%s))" % url if url else "", versions),
+        "%s Libraries: %s." % (when(found), versions),
         tables.legend(found[0]),
-        h + " Summary",
+        h + " By payload size",
         "Geometric mean of the speed ratio over the six operations (IGE, CTR and CBC, "
         "encrypt and decrypt), per payload size and over all sizes.",
         tables.summary_table(found),
@@ -45,23 +55,24 @@ def build(found, level):
     return "\n\n".join(parts)
 
 
-def update_readme(path, body):
+def write_blocks(path, blocks):
     with open(path, encoding="utf-8") as f:
         text = f.read()
-    i, j = text.find(START), text.find(END)
-    if i < 0 or j < i:
-        raise SystemExit("%s has no %s ... %s section" % (path, START, END))
-    new = text[:i + len(START)] + "\n" + body + "\n" + text[j:]
-    if new != text:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(new)
+    for name, body in blocks.items():
+        start, end = "<!-- %s:start -->" % name, "<!-- %s:end -->" % name
+        i, j = text.find(start), text.find(end)
+        if i < 0 or j < i:
+            raise SystemExit("%s has no %s ... %s section" % (path, start, end))
+        text = text[:i + len(start)] + "\n" + body + "\n" + text[j:]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
 
 
 def main():
     ap = argparse.ArgumentParser(description="Combine per-runner benchmark results.")
     ap.add_argument("results_dir")
     ap.add_argument("--out", default="RESULTS.md")
-    ap.add_argument("--readme", help="also write the report into this file, between the markers")
+    ap.add_argument("--readme", help="also write the summary and details into this file")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
 
@@ -75,7 +86,13 @@ def main():
     order = {"Linux": 0, "Darwin": 1, "Windows": 2}
     found.sort(key=lambda r: (order.get(r["machine"]["os"], 9), r["label"]))
 
-    md = "# Benchmark results\n\n" + build(found, 2) + "\n"
+    md = "\n\n".join([
+        "# Encryption speed results",
+        "## Summary",
+        build_summary(found),
+        "## Details",
+        build_details(found, 3),
+    ]) + "\n"
     with open(args.out, "w", encoding="utf-8") as f:
         f.write(md)
     print(md)
@@ -84,7 +101,10 @@ def main():
         with open(summary, "a", encoding="utf-8") as f:
             f.write(md)
     if args.readme:
-        update_readme(args.readme, build(found, 3))
+        write_blocks(args.readme, {
+            "bench-summary": build_summary(found),
+            "bench-details": build_details(found, 4),
+        })
 
     if not all(r["kat_match"] for r in found):
         raise SystemExit("at least one runner saw the libraries produce different ciphertext")

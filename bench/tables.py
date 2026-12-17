@@ -109,6 +109,24 @@ def summary_table(all_res):
     return "\n".join(lines)
 
 
+def compact_summary_table(all_res):
+    """One row per machine: geometric mean of each pair's ratio over all operations and sizes."""
+    pairs = ratio_pairs(all_res[0]["contenders"])
+    header = ["Runner", "CPU"] + [pair_label(a, b) for a, b in pairs]
+    lines = [
+        "| " + " | ".join(header) + " |",
+        "|---|---|" + "---:|" * len(pairs),
+    ]
+    for res in all_res:
+        cells = [res["label"], res["machine"]["cpu"]]
+        for a, b in pairs:
+            ratios = [mbps(res, a, op, size) / mbps(res, b, op, size)
+                      for op in res["ops"] for size in res["sizes"]]
+            cells.append(fmt_ratio(geomean(ratios)))
+        lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
 def legend(res):
     s = res["settings"]
     return (

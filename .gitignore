@@ -1,5 +1,7 @@
 .venvs/
 results/
+results-e2e/
 RESULTS.md
+RESULTS-e2e.md
 __pycache__/
 *.pyc

@@ -8,9 +8,9 @@ on:
         default: "5"
   push:
     branches: [main]
-    paths-ignore: ["**.md"]
+    paths: ["bench/**", "contenders.json", ".github/workflows/benchmark.yml"]
   pull_request:
-    paths-ignore: ["**.md"]
+    paths: ["bench/**", "contenders.json", ".github/workflows/benchmark.yml"]
 
 permissions:
   contents: read
@@ -96,7 +96,7 @@ jobs:
             echo "README.md unchanged"
             exit 0
           fi
-          git commit -m "Update benchmark results in README"
+          git commit -m "Update encryption speed results in README"
           for attempt in 1 2 3; do
             git pull --rebase origin main && git push origin HEAD:main && exit 0
             sleep 5

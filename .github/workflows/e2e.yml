@@ -1,0 +1,108 @@
+name: Kurigram upload and download
+
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Rounds per runner (the median is reported)
+        default: "5"
+      kurigram:
+        description: Kurigram to install (pip requirement)
+        default: "kurigram==2.2.28"
+  push:
+    branches: [main]
+    paths: ["e2e/**", "contenders.json", ".github/workflows/e2e.yml"]
+  pull_request:
+    paths: ["e2e/**", "contenders.json", ".github/workflows/e2e.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  transfer:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # All x86_64: Ubuntu 24.04, Ubuntu 26.04 and Windows.
+        os: [ubuntu-24.04, ubuntu-26.04, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # 3.11: tgcrypto 1.2.5 and both kuricrypt versions publish wheels for it on all
+      # three runners, so no library is compiled on the runner.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Upload and download through Kurigram
+        shell: bash
+        env:
+          ROUNDS: ${{ inputs.rounds || '5' }}
+          KURIGRAM: ${{ inputs.kurigram || 'kurigram==2.2.28' }}
+          LABEL: ${{ matrix.os }}
+        run: python e2e/run.py --rounds "$ROUNDS" --kurigram "$KURIGRAM" --label "$LABEL" --out "results-e2e/$LABEL"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-results-${{ matrix.os }}
+          path: results-e2e/${{ matrix.os }}
+          if-no-files-found: ignore
+
+  report:
+    needs: transfer
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to commit the results to README.md
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: e2e-results-*
+          path: results-e2e
+
+      - name: Build report
+        run: python e2e/report.py results-e2e --out RESULTS-e2e.md --readme README.md
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: RESULTS-e2e
+          path: RESULTS-e2e.md
+          if-no-files-found: ignore
+
+      # Only complete, successful runs on main update the README. A push made
+      # with GITHUB_TOKEN does not start another workflow run, so this cannot loop.
+      - name: Commit results to README
+        if: needs.transfer.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          if git diff --cached --quiet; then
+            echo "README.md unchanged"
+            exit 0
+          fi
+          git commit -m "Update Kurigram upload/download results in README"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1
