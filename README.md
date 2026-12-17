@@ -14,7 +14,13 @@ Libraries: [tgcrypto](https://pypi.org/project/TgCrypto/) 1.2.5 (C, used by Pyro
 ## Summary
 
 <!-- bench-summary:start -->
-No results yet: they appear here when the Benchmark workflow finishes.
+**Encryption speed** (the libraries called directly): how many times faster, as the geometric mean over IGE, CTR and CBC, encrypt and decrypt, at 64 B, 1 KiB and 8 MiB. Run on 2026-12-17 04:57 UTC ([workflow run](https://github.com/Surendra9123/tgcrypto-vs-kuricrypt/actions/runs/49979497239)).
+
+| Runner | CPU | kuri 0.1.1 vs tg 1.2.5 | kuri 0.1.2 vs tg 1.2.5 | kuri 0.1.2 vs kuri 0.1.1 |
+|---|---|---:|---:|---:|
+| ubuntu-24.04 | Intel(R) Xeon(R) 6975P-C | 4.91× | 6.75× | 1.38× |
+| ubuntu-26.04 | AMD EPYC 7763 64-Core Processor | 4.95× | 6.24× | 1.26× |
+| windows-latest | AMD EPYC 9V74 80-Core Processor | 4.47× | 6.12× | 1.37× |
 <!-- bench-summary:end -->
 
 <!-- e2e-summary:start -->
@@ -30,7 +36,100 @@ libraries within one run, not numbers across runs.
 ### Encryption speed
 
 <!-- bench-details:start -->
-No results yet.
+Run on 2026-12-17 04:57 UTC ([workflow run](https://github.com/Surendra9123/tgcrypto-vs-kuricrypt/actions/runs/49979497239)). Libraries: tgcrypto 1.2.5 (TgCrypto 1.2.5), kuricrypt 0.1.1 (kuricrypt 0.1.1), kuricrypt 0.1.2 (kuricrypt 0.1.2).
+
+Throughput in MB/s (10⁶ bytes per second); higher is better, and **bold** marks the fastest library in each row. An "A vs B" column shows how many times faster A is than B: above 1.00× A is faster, below 1.00× A is slower. Each number is the median of 5 interleaved rounds; each round takes the best of 5 timed loops of at least 0.05 s.
+
+#### By payload size
+
+Geometric mean of the speed ratio over the six operations (IGE, CTR and CBC, encrypt and decrypt), per payload size and over all sizes.
+
+| Runner | Comparison | 64 B | 1 KiB | 8 MiB | All sizes |
+|---|---|---:|---:|---:|---:|
+| ubuntu-24.04 | kuri 0.1.1 vs tg 1.2.5 | 2.61× | 6.34× | 7.15× | 4.91× |
+| ubuntu-24.04 | kuri 0.1.2 vs tg 1.2.5 | 3.26× | 8.62× | 10.95× | 6.75× |
+| ubuntu-24.04 | kuri 0.1.2 vs kuri 0.1.1 | 1.25× | 1.36× | 1.53× | 1.38× |
+| ubuntu-26.04 | kuri 0.1.1 vs tg 1.2.5 | 2.52× | 6.05× | 7.98× | 4.95× |
+| ubuntu-26.04 | kuri 0.1.2 vs tg 1.2.5 | 3.26× | 7.44× | 9.99× | 6.24× |
+| ubuntu-26.04 | kuri 0.1.2 vs kuri 0.1.1 | 1.30× | 1.23× | 1.25× | 1.26× |
+| windows-latest | kuri 0.1.1 vs tg 1.2.5 | 2.16× | 6.12× | 6.77× | 4.47× |
+| windows-latest | kuri 0.1.2 vs tg 1.2.5 | 2.88× | 8.13× | 9.77× | 6.12× |
+| windows-latest | kuri 0.1.2 vs kuri 0.1.1 | 1.34× | 1.33× | 1.44× | 1.37× |
+
+#### ubuntu-24.04: Intel(R) Xeon(R) 6975P-C (x86_64), Python 3.11.18
+
+| Operation | Size | tgcrypto 1.2.5 | kuricrypt 0.1.1 | kuricrypt 0.1.2 | kuri 0.1.1 vs tg 1.2.5 | kuri 0.1.2 vs tg 1.2.5 | kuri 0.1.2 vs kuri 0.1.1 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| IGE encrypt | 64 B | 131 | 342 | **491** | 2.60× | 3.74× | 1.43× |
+| IGE encrypt | 1 KiB | 231 | 979 | **1042** | 4.23× | 4.50× | 1.06× |
+| IGE encrypt | 8 MiB | 242 | 1032 | **1071** | 4.27× | 4.43× | 1.04× |
+| IGE decrypt | 64 B | 117 | 344 | **479** | 2.94× | 4.09× | 1.39× |
+| IGE decrypt | 1 KiB | 231 | 981 | **1037** | 4.24× | 4.49× | 1.06× |
+| IGE decrypt | 8 MiB | 246 | 1028 | **1069** | 4.19× | 4.35× | 1.04× |
+| CTR encrypt | 64 B | 102 | 243 | **275** | 2.39× | 2.70× | 1.13× |
+| CTR encrypt | 1 KiB | 182 | 1522 | **3165** | 8.37× | 17.41× | 2.08× |
+| CTR encrypt | 8 MiB | 189 | 1942 | **5668** | 10.25× | 29.91× | 2.92× |
+| CTR decrypt | 64 B | 101 | 242 | **273** | 2.39× | 2.69× | 1.13× |
+| CTR decrypt | 1 KiB | 182 | 1520 | **3140** | 8.34× | 17.24× | 2.07× |
+| CTR decrypt | 8 MiB | 190 | 1945 | **5676** | 10.25× | 29.91× | 2.92× |
+| CBC encrypt | 64 B | 124 | 311 | **382** | 2.51× | 3.08× | 1.23× |
+| CBC encrypt | 1 KiB | 221 | 908 | **1014** | 4.12× | 4.60× | 1.12× |
+| CBC encrypt | 8 MiB | 229 | 968 | **1089** | 4.22× | 4.75× | 1.13× |
+| CBC decrypt | 64 B | 124 | 357 | **438** | 2.89× | 3.54× | 1.23× |
+| CBC decrypt | 1 KiB | 269 | 3375 | **3957** | 12.54× | 14.71× | 1.17× |
+| CBC decrypt | 8 MiB | 287 | 4832 | **6019** | 16.86× | 21.01× | 1.25× |
+
+Correctness: ✅ every library passed the round-trip and CTR streaming checks and produced identical IGE, CBC and CTR ciphertext.
+
+#### ubuntu-26.04: AMD EPYC 7763 64-Core Processor (x86_64), Python 3.11.18
+
+| Operation | Size | tgcrypto 1.2.5 | kuricrypt 0.1.1 | kuricrypt 0.1.2 | kuri 0.1.1 vs tg 1.2.5 | kuri 0.1.2 vs tg 1.2.5 | kuri 0.1.2 vs kuri 0.1.1 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| IGE encrypt | 64 B | 105 | 261 | **412** | 2.49× | 3.92× | 1.58× |
+| IGE encrypt | 1 KiB | 174 | 638 | **691** | 3.66× | 3.96× | 1.08× |
+| IGE encrypt | 8 MiB | 181 | 708 | **722** | 3.92× | 4.00× | 1.02× |
+| IGE decrypt | 64 B | 89.0 | 254 | **382** | 2.85× | 4.30× | 1.51× |
+| IGE decrypt | 1 KiB | 172 | 635 | **685** | 3.70× | 3.99× | 1.08× |
+| IGE decrypt | 8 MiB | 181 | 705 | **724** | 3.89× | 3.99× | 1.03× |
+| CTR encrypt | 64 B | 78.8 | 184 | **205** | 2.34× | 2.60× | 1.11× |
+| CTR encrypt | 1 KiB | 136 | 1538 | **2128** | 11.31× | 15.64× | 1.38× |
+| CTR encrypt | 8 MiB | 141 | 2527 | **4044** | 17.90× | 28.64× | 1.60× |
+| CTR decrypt | 64 B | 79.0 | 181 | **209** | 2.29× | 2.64× | 1.15× |
+| CTR decrypt | 1 KiB | 136 | 1526 | **2127** | 11.22× | 15.64× | 1.39× |
+| CTR decrypt | 8 MiB | 141 | 2574 | **4063** | 18.23× | 28.77× | 1.58× |
+| CBC encrypt | 64 B | 106 | 224 | **293** | 2.11× | 2.76× | 1.31× |
+| CBC encrypt | 1 KiB | 181 | 482 | **661** | 2.66× | 3.65× | 1.37× |
+| CBC encrypt | 8 MiB | 186 | 528 | **729** | 2.83× | 3.91× | 1.38× |
+| CBC decrypt | 64 B | 94.5 | 301 | **359** | 3.18× | 3.80× | 1.19× |
+| CBC decrypt | 1 KiB | 199 | 2144 | **2399** | 10.75× | 12.03× | 1.12× |
+| CBC decrypt | 8 MiB | 210 | 3844 | **4067** | 18.32× | 19.39× | 1.06× |
+
+Correctness: ✅ every library passed the round-trip and CTR streaming checks and produced identical IGE, CBC and CTR ciphertext.
+
+#### windows-latest: AMD EPYC 9V74 80-Core Processor (AMD64), Python 3.11.9
+
+| Operation | Size | tgcrypto 1.2.5 | kuricrypt 0.1.1 | kuricrypt 0.1.2 | kuri 0.1.1 vs tg 1.2.5 | kuri 0.1.2 vs tg 1.2.5 | kuri 0.1.2 vs kuri 0.1.1 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| IGE encrypt | 64 B | 106 | 249 | **441** | 2.35× | 4.18× | 1.77× |
+| IGE encrypt | 1 KiB | 171 | 729 | **791** | 4.27× | 4.64× | 1.08× |
+| IGE encrypt | 8 MiB | 165 | 722 | **761** | 4.37× | 4.61× | 1.05× |
+| IGE decrypt | 64 B | 92.4 | 247 | **418** | 2.68× | 4.53× | 1.69× |
+| IGE decrypt | 1 KiB | 169 | 727 | **787** | 4.30× | 4.66× | 1.08× |
+| IGE decrypt | 8 MiB | 166 | 723 | **761** | 4.34× | 4.57× | 1.05× |
+| CTR encrypt | 64 B | 87.4 | 159 | **175** | 1.82× | 2.00× | 1.10× |
+| CTR encrypt | 1 KiB | 155 | 1221 | **2379** | 7.89× | 15.38× | 1.95× |
+| CTR encrypt | 8 MiB | 156 | 1487 | **3672** | 9.55× | 23.57× | 2.47× |
+| CTR decrypt | 64 B | 87.3 | 159 | **175** | 1.82× | 2.01× | 1.11× |
+| CTR decrypt | 1 KiB | 155 | 1217 | **2386** | 7.87× | 15.42× | 1.96× |
+| CTR decrypt | 8 MiB | 156 | 1476 | **3675** | 9.47× | 23.58× | 2.49× |
+| CBC encrypt | 64 B | 110 | 215 | **266** | 1.96× | 2.42× | 1.24× |
+| CBC encrypt | 1 KiB | 186 | 711 | **749** | 3.82× | 4.03× | 1.05× |
+| CBC encrypt | 8 MiB | 184 | 731 | **775** | 3.97× | 4.21× | 1.06× |
+| CBC decrypt | 64 B | 100 | 248 | **314** | 2.48× | 3.13× | 1.26× |
+| CBC decrypt | 1 KiB | 210 | 2521 | **2932** | 12.02× | 13.99× | 1.16× |
+| CBC decrypt | 8 MiB | 212 | 2985 | **3736** | 14.11× | 17.66× | 1.25× |
+
+Correctness: ✅ every library passed the round-trip and CTR streaming checks and produced identical IGE, CBC and CTR ciphertext.
 <!-- bench-details:end -->
 
 ### Kurigram upload and download
